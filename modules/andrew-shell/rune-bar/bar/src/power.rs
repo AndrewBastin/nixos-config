@@ -14,17 +14,22 @@ pub struct Flow {
     pub estimated: bool,
 }
 
-/// `status`/`power_now` (µW) of the battery and (online, µV, µA) of each adapter.
-fn flow(status: &str, power_uw: u64, adapters: &[(bool, u64, u64)]) -> Flow {
+/// `status`/`power_now` (µW) of the battery, (online, µV, µA) of each adapter, and the
+/// battery's watts from its energy's change (`energy_rate`).
+fn flow(status: &str, power_uw: u64, adapters: &[(bool, u64, u64)], rate: Option<f32>) -> Flow {
     let w = power_uw as f32 / 1e6;
-    let battery_w = if status == "Discharging" { -w } else if status == "Charging" { w } else { 0.0 };
     let on_ac = adapters.iter().any(|a| a.0);
+    let battery_w = if status == "Discharging" { -w } else if status == "Charging" { w } else { 0.0 };
+    // On the adapter some ECs say "Charging" at 0 W while the battery drains (the system takes
+    // more than the adapter gives): its energy's change says what flows.
+    let battery_w = match rate { Some(r) if on_ac && power_uw == 0 && r.abs() >= 0.5 => r, _ => battery_w };
     let input: f32 = adapters.iter().filter(|a| a.0).map(|&(_, uv, ua)| uv as f32 * ua as f32 / 1e12).sum();
     // Less than the battery takes in is a stale reading (UCSI often reports 5 V × 3 A): unknown.
     let adapter_w = (input > 0.0 && input >= battery_w).then_some(input);
     let system_w = match adapter_w {
         _ if !on_ac => Some(-battery_w),
-        Some(a) => Some((a - battery_w.max(0.0)).max(0.0)),
+        // Less the charge, or plus the drain when it can't keep up.
+        Some(a) => Some((a - battery_w).max(0.0)),
         None => None,
     };
     Flow { battery_w, adapter_w, on_ac, system_w, estimated: false }
@@ -32,11 +37,13 @@ fn flow(status: &str, power_uw: u64, adapters: &[(bool, u64, u64)]) -> Flow {
 
 /// On the adapter with no reading of what it supplies (there's no sysfs measure of it; UCSI's
 /// voltage and current go stale), the system is taken to draw `typical_w`, its average on
-/// battery, and the adapter that plus the battery's charge, which is measured.
+/// battery (or the battery's drain, if more), and the adapter that plus the battery's charge
+/// or less its drain, both measured.
 // ponytail: a flat average; scale it by CPU load if the estimate misleads.
 fn estimate(mut f: Flow, typical_w: Option<f32>) -> Flow {
     if f.on_ac && f.system_w.is_none() && let Some(t) = typical_w {
-        (f.system_w, f.adapter_w, f.estimated) = (Some(t), Some(t + f.battery_w.max(0.0)), true);
+        let system = t.max(-f.battery_w);
+        (f.system_w, f.adapter_w, f.estimated) = (Some(system), Some((system + f.battery_w).max(0.0)), true);
     }
     f
 }
@@ -114,14 +121,23 @@ fn supplies() -> (Option<String>, Vec<String>) {
     pick_supplies(all)
 }
 
+/// The battery's watts from (seconds, µWh) readings of its energy, oldest first: None until
+/// they span 10 s (energy moves in 10 mWh steps, 3.6 W over 10 s).
+fn energy_rate(readings: &std::collections::VecDeque<(f32, u64)>) -> Option<f32> {
+    let (&(t0, e0), &(t1, e1)) = (readings.front()?, readings.back()?);
+    (t1 - t0 >= 10.0).then(|| (e1 as f32 - e0 as f32) / 1e6 * 3600.0 / (t1 - t0))
+}
+
 /// The flow now. Adapters' voltage and current are read only while they're plugged in.
-fn read_flow(battery: &str, adapters: &[String]) -> Flow {
+fn read_flow(battery: &str, adapters: &[String], rate: Option<f32>) -> Flow {
     let at = |name: &str, f: &str| std::path::Path::new(SUPPLIES).join(name).join(f);
     let adapters: Vec<(bool, u64, u64)> = adapters.iter().map(|a| match sysfs_num(&at(a, "online")) == 1 {
+        // UCSI leaves 5 V × 3 A after a PD contract at a higher voltage: no reading, so estimated.
+        true if sysfs_num(&at(a, "voltage_now")) == 5_000_000 && sysfs_num(&at(a, "voltage_max")) > 5_000_000 => (true, 0, 0),
         true => (true, sysfs_num(&at(a, "voltage_now")), sysfs_num(&at(a, "current_now"))),
         false => (false, 0, 0),
     }).collect();
-    flow(&sysfs(&at(battery, "status")), sysfs_num(&at(battery, "power_now")), &adapters)
+    flow(&sysfs(&at(battery, "status")), sysfs_num(&at(battery, "power_now")), &adapters, rate)
 }
 
 /// UPower's `GetHistory` points (time, W, state) as (time, W) while discharging, oldest first.
@@ -388,12 +404,18 @@ fn start_sampler() -> u64 {
         let typical = avg_since(&day, 0);
         // Read once, and again when the adapter comes or goes.
         let mut charger: Option<(bool, Option<String>)> = None;
+        // The battery's energy over the last 30 s, for its rate when power_now says 0.
+        let opened = Instant::now();
+        let mut energy: std::collections::VecDeque<(f32, u64)> = Default::default();
         while is_current(g) {
+            let now = opened.elapsed().as_secs_f32();
+            energy.push_back((now, sysfs_num(&std::path::Path::new(SUPPLIES).join(&battery).join("energy_now"))));
+            while energy.front().is_some_and(|e| now - e.0 > 30.0) { energy.pop_front(); }
             if recent.0.is_none_or(|t| t.elapsed() >= Duration::from_secs(30)) { recent = (Some(Instant::now()), history(10_800, 60)); }
             let ticks = cpu_ticks(&std::fs::read_to_string("/proc/stat").unwrap_or_default());
             let cpu = cpu_prev.map_or(0.0, |(busy, total)| ticks.0.saturating_sub(busy) as f32 / ticks.1.saturating_sub(total).max(1) as f32 * 100.0);
             cpu_prev = Some(ticks);
-            let mut flow = estimate(read_flow(&battery, &adapters), typical);
+            let mut flow = estimate(read_flow(&battery, &adapters, energy_rate(&energy)), typical);
             if charger.as_ref().is_none_or(|c| c.0 != flow.on_ac) { charger = Some((flow.on_ac, flow.on_ac.then(charger_now))); }
             if let Some(w) = flow.system_w { system_sum += w; system_n += 1; }
             if apps.0.is_none_or(|t| t.elapsed() >= APPS_EVERY) {
@@ -591,6 +613,7 @@ pub fn panel(s: &Bar, d: &Data) -> Option<El> {
         (None, true) => "Charging".into(),
         (None, false) => if st.flow.on_ac { "On power adapter".into() } else { String::new() },
     };
+    let time = if b.deficit { format!("{time} · adapter can't keep up").trim_start_matches(" · ").to_owned() } else { time };
     let mem = st.mem.0 as f32 / st.mem.1.max(1) as f32;
     let avg = (!st.history.is_empty()).then(|| st.history.iter().map(|p| p.1).sum::<f32>() / st.history.len() as f32);
     let mut rows = vec![
@@ -697,25 +720,31 @@ mod tests {
     use super::*;
 
     #[test] fn flow_discharging() {
-        let f = flow("Discharging", 13_657_000, &[(false, 0, 0)]);
+        let f = flow("Discharging", 13_657_000, &[(false, 0, 0)], None);
         assert_eq!((f.on_ac, f.adapter_w), (false, None));
         assert!((f.battery_w + 13.657).abs() < 0.01 && (f.system_w.unwrap() - 13.657).abs() < 0.01);
     }
 
     #[test] fn flow_charging() {
-        let f = flow("Charging", 20_000_000, &[(true, 20_000_000, 3_000_000)]);
+        let f = flow("Charging", 20_000_000, &[(true, 20_000_000, 3_000_000)], None);
         assert!((f.adapter_w.unwrap() - 60.0).abs() < 0.01 && (f.battery_w - 20.0).abs() < 0.01 && (f.system_w.unwrap() - 40.0).abs() < 0.01);
     }
 
     #[test] fn flow_estimated_on_adapter() {
         // No adapter reading: the system takes its typical battery draw, the adapter that plus
         // the (measured) charge, marked as estimates.
-        let f = estimate(flow("Charging", 34_000_000, &[(true, 5_000_000, 3_000_000)]), Some(12.0));
+        let f = estimate(flow("Charging", 34_000_000, &[(true, 5_000_000, 3_000_000)], None), Some(12.0));
         assert_eq!((f.system_w, f.adapter_w, f.estimated), (Some(12.0), Some(46.0), true));
         // A real reading, or no history to go on, is left alone.
-        let f = estimate(flow("Charging", 20_000_000, &[(true, 20_000_000, 3_000_000)]), Some(12.0));
+        let f = estimate(flow("Charging", 20_000_000, &[(true, 20_000_000, 3_000_000)], None), Some(12.0));
         assert!(!f.estimated);
-        assert_eq!(estimate(flow("Charging", 34_000_000, &[(true, 5_000_000, 3_000_000)]), None).system_w, None);
+        assert_eq!(estimate(flow("Charging", 34_000_000, &[(true, 5_000_000, 3_000_000)], None), None).system_w, None);
+        // Draining on the adapter: the adapter is the typical draw less the drain, or none if
+        // the drain is more than that.
+        let f = estimate(flow("Discharging", 4_000_000, &[(true, 0, 0)], None), Some(12.0));
+        assert_eq!((f.system_w, f.adapter_w), (Some(12.0), Some(8.0)));
+        let f = estimate(flow("Discharging", 15_000_000, &[(true, 0, 0)], None), Some(12.0));
+        assert_eq!((f.system_w, f.adapter_w), (Some(15.0), Some(0.0)));
     }
 
     #[test] fn charger_names() {
@@ -733,12 +762,24 @@ mod tests {
 
     #[test] fn flow_adapter_reading_below_charge_rate() {
         // UCSI can report a stale 5 V × 3 A while a 60 W contract charges at 43 W.
-        let f = flow("Charging", 43_315_000, &[(true, 5_000_000, 3_000_000)]);
+        let f = flow("Charging", 43_315_000, &[(true, 5_000_000, 3_000_000)], None);
         assert_eq!((f.on_ac, f.adapter_w, f.system_w), (true, None, None));
     }
 
+    #[test] fn flow_draining_on_adapter_at_zero_watts() {
+        // "Charging" at 0 W while the energy falls 23 W' worth: draining, the system takes both.
+        let f = flow("Charging", 0, &[(true, 20_000_000, 3_000_000)], Some(-23.0));
+        assert_eq!((f.battery_w, f.adapter_w, f.system_w), (-23.0, Some(60.0), Some(83.0)));
+        // A measured power_now, or a rate within the energy's noise, wins.
+        assert_eq!(flow("Charging", 20_000_000, &[(true, 0, 0)], Some(-23.0)).battery_w, 20.0);
+        assert_eq!(flow("Charging", 0, &[(true, 0, 0)], Some(0.3)).battery_w, 0.0);
+        let e = |v: &[(f32, u64)]| energy_rate(&v.iter().copied().collect());
+        assert_eq!(e(&[(0.0, 8_050_000), (5.0, 8_020_000)]), None);
+        assert!((e(&[(0.0, 8_050_000), (20.0, 7_920_000)]).unwrap() + 23.4).abs() < 0.01);
+    }
+
     #[test] fn flow_ac_unknown_current() {
-        let f = flow("Not charging", 0, &[(true, 20_000_000, 0)]);
+        let f = flow("Not charging", 0, &[(true, 20_000_000, 0)], None);
         assert_eq!((f.on_ac, f.adapter_w, f.system_w), (true, None, None));
     }
 
@@ -829,16 +870,16 @@ mod tests {
     }
 
     #[test] fn sankey_links() {
-        let unplugged = flow("Discharging", 13_000_000, &[(false, 0, 0)]);
+        let unplugged = flow("Discharging", 13_000_000, &[(false, 0, 0)], None);
         assert_eq!(links(&unplugged), [0.0, 0.0, 13.0]);
-        let charging = flow("Charging", 20_000_000, &[(true, 20_000_000, 3_000_000)]);
+        let charging = flow("Charging", 20_000_000, &[(true, 20_000_000, 3_000_000)], None);
         assert_eq!(links(&charging), [40.0, 20.0, 0.0]);
         // Plugged in, adapter too weak: both feed the system.
-        let short = flow("Discharging", 5_000_000, &[(true, 20_000_000, 1_000_000)]);
+        let short = flow("Discharging", 5_000_000, &[(true, 20_000_000, 1_000_000)], None);
         assert_eq!(links(&short), [20.0, 0.0, 5.0]);
         // Adapter watts unknown: no adapter → system link, but the battery still shows its charge.
-        assert_eq!(links(&flow("Not charging", 0, &[(true, 20_000_000, 0)])), [0.0, 0.0, 0.0]);
-        assert_eq!(links(&flow("Charging", 40_000_000, &[(true, 5_000_000, 3_000_000)])), [0.0, 40.0, 0.0]);
+        assert_eq!(links(&flow("Not charging", 0, &[(true, 20_000_000, 0)], None)), [0.0, 0.0, 0.0]);
+        assert_eq!(links(&flow("Charging", 40_000_000, &[(true, 5_000_000, 3_000_000)], None)), [0.0, 40.0, 0.0]);
     }
 
     #[test] fn labels_never_overlap() {

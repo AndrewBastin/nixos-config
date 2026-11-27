@@ -285,11 +285,13 @@ fn spawn(cmd: &str, args: &[&str]) {
 
 /// A Nerd Font icon in a box as wide as its ink, as Qt's `Text` lays it out. Rune sizes text by
 /// advance, and the mono font's wide icons overflow their cell, which made gaps uneven.
-fn icon_text(s: impl Into<String>) -> El {
+fn icon_text(s: impl Into<String>) -> El { icon_text_in(s, fg()) }
+
+fn icon_text_in(s: impl Into<String>, color: Color) -> El {
     let s = s.into();
     match ink(&s, ICON_FONT.size) {
-        Some([left, width, ..]) => el().w(width).child(text(s).font(ICON_FONT).color(fg()).ml(-left)),
-        None => text(s).font(ICON_FONT).color(fg()),
+        Some([left, width, ..]) => el().w(width).child(text(s).font(ICON_FONT).color(color).ml(-left)),
+        None => text(s).font(ICON_FONT).color(color),
     }
 }
 
@@ -387,14 +389,18 @@ pub fn battery_glyph(percent: u32) -> &'static str {
 
 fn battery(s: &Bar, d: &Data) -> El {
     let Some(b) = &d.battery else { return el().key("battery") };
-    let glyph = battery_glyph(b.percent);
+    // Battery-alert while the adapter can't keep up.
+    let glyph = if b.deficit { "\u{f0083}" } else { battery_glyph(b.percent) };
     let status = match (&b.time, b.charging) {
         (Some(t), true) => format!("Charging - {t} until full"),
         (None, true) => "Charging".into(),
         (Some(t), false) => format!("{t} remaining"),
         (None, false) => String::new(),
     };
-    let mut e = slot("battery", icon_text(glyph)).on_press(power::toggle_panel);
+    let status = if b.deficit { format!("{status}\nDischarging on the adapter: it supplies less than the system draws") } else { status };
+    // Yellow while the adapter can't keep up.
+    let icon = if b.deficit { icon_text_in(glyph, c("#e5c07b")) } else { icon_text(glyph) };
+    let mut e = slot("battery", icon).on_press(power::toggle_panel);
     if !s.power_open { e = e.help(format!("{}% {status}", b.percent).trim().to_owned()); }
     if let Some(p) = power::panel(s, d) { e = e.child(p); }
     e

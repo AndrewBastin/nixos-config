@@ -186,6 +186,8 @@ pub fn set_volume(v: f32) {
 pub struct Battery {
     pub percent: u32,
     pub charging: bool,
+    /// Discharging on the adapter: it supplies less than the system draws.
+    pub deficit: bool,
     /// "1h 12m" (see `duration`).
     pub time: Option<String>,
 }
@@ -396,12 +398,23 @@ fn audio() -> Option<Audio> {
 }
 
 /// The bar's battery from UPower's DisplayDevice properties (None without a battery). State 1
-/// is charging.
-fn battery_of(present: bool, percentage: f64, state: u32, to_empty: i64, to_full: i64) -> Option<Battery> {
+/// is charging, 2 discharging.
+fn battery_of(present: bool, percentage: f64, state: u32, to_empty: i64, to_full: i64, on_ac: bool) -> Option<Battery> {
     if !present { return None; }
     let charging = state == 1;
     let time = duration(if charging { to_full } else { to_empty });
-    Some(Battery { percent: percentage.ceil() as u32, charging, time })
+    Some(Battery { percent: percentage.ceil() as u32, charging, deficit: on_ac && state == 2, time })
+}
+
+/// Whether the battery drains on the adapter though UPower says otherwise (some ECs say
+/// "Charging" at 0 W): its energy (Wh) fell over 2 W' worth since `last`, the reading it
+/// last changed at (seconds, Wh), which this moves on. Unchanged energy keeps `was`.
+fn falling(last: &mut Option<(f64, f64)>, now: f64, wh: f64, was: bool) -> bool {
+    match *last {
+        Some((_, e)) if e == wh => was,
+        Some((t, e)) => { *last = Some((now, wh)); now > t && (wh - e) * 3600.0 / (now - t) < -2.0 }
+        None => { *last = Some((now, wh)); false }
+    }
 }
 
 /// "1h 12m", "48m", "1h", "<1m", to the nearest minute; None for 0 (UPower's unknown).
@@ -421,9 +434,14 @@ async fn watch_battery() -> zbus::Result<()> {
     let rule = zbus::MatchRule::builder().msg_type(zbus::message::Type::Signal).sender("org.freedesktop.UPower")
         .path(DISPLAY_DEVICE).interface("org.freedesktop.DBus.Properties").member("PropertiesChanged").build()?;
     let (conn, mut signals) = crate::rt::system_signals(rule).await?;
+    let started = std::time::Instant::now();
+    let (mut last, mut drained) = (None, false);
     loop {
         let reply = conn.call_method(Some("org.freedesktop.UPower"), DISPLAY_DEVICE, Some("org.freedesktop.DBus.Properties"), "GetAll", &("org.freedesktop.UPower.Device",)).await?;
         let mut p: HashMap<String, zbus::OwnedVariant> = reply.body().deserialize()?;
+        // ponytail: OnBattery is read on the DisplayDevice's signals, which plugging in sends (its rate changes).
+        let on_battery = conn.call_method(Some("org.freedesktop.UPower"), "/org/freedesktop/UPower", Some("org.freedesktop.DBus.Properties"), "Get", &("org.freedesktop.UPower", "OnBattery")).await
+            .ok().and_then(|m| m.body().deserialize::<zbus::OwnedVariant>().ok()).and_then(|v| bool::try_from(v).ok()).unwrap_or(true);
         let mut get = |k: &str| p.remove(k);
         let b = battery_of(
             get("IsPresent").and_then(|v| bool::try_from(v).ok()).unwrap_or(false),
@@ -431,7 +449,11 @@ async fn watch_battery() -> zbus::Result<()> {
             get("State").and_then(|v| u32::try_from(v).ok()).unwrap_or(0),
             get("TimeToEmpty").and_then(|v| i64::try_from(v).ok()).unwrap_or(0),
             get("TimeToFull").and_then(|v| i64::try_from(v).ok()).unwrap_or(0),
+            !on_battery,
         );
+        let wh = p.remove("Energy").and_then(|v| f64::try_from(v).ok()).unwrap_or(0.0);
+        drained = !on_battery && falling(&mut last, started.elapsed().as_secs_f64(), wh, drained);
+        let b = b.map(|b| Battery { deficit: b.deficit || drained, ..b });
         hub::put(|d| &mut d.battery, b);
         if signals.recv().await.is_none() { return Ok(()); }
     }
@@ -565,10 +587,21 @@ mod tests {
     fn battery_props() {
         use super::{Battery, battery_of};
         // UPower's State 1 is charging.
-        assert_eq!(battery_of(true, 44.2, 1, 0, 3697), Some(Battery { percent: 45, charging: true, time: Some("1h 2m".into()) }));
-        assert_eq!(battery_of(true, 80.0, 2, 1500, 0), Some(Battery { percent: 80, charging: false, time: Some("25m".into()) }));
-        assert_eq!(battery_of(true, 100.0, 4, 0, 0).unwrap().time, None);
-        assert_eq!(battery_of(false, 0.0, 0, 0, 0), None);
+        assert_eq!(battery_of(true, 44.2, 1, 0, 3697, true), Some(Battery { percent: 45, charging: true, deficit: false, time: Some("1h 2m".into()) }));
+        assert_eq!(battery_of(true, 80.0, 2, 1500, 0, false), Some(Battery { percent: 80, charging: false, deficit: false, time: Some("25m".into()) }));
+        // Discharging on the adapter.
+        assert!(battery_of(true, 80.0, 2, 1500, 0, true).unwrap().deficit);
+        assert_eq!(battery_of(true, 100.0, 4, 0, 0, true).unwrap().time, None);
+        assert_eq!(battery_of(false, 0.0, 0, 0, 0, false), None);
+        // Energy falling 23 W' worth while UPower says charging: draining.
+        use super::falling;
+        let mut last = None;
+        assert!(!falling(&mut last, 0.0, 8.05, false));
+        assert!(falling(&mut last, 20.0, 7.92, false));
+        // A signal with the energy unchanged keeps it; rising clears it; noise doesn't set it.
+        assert!(falling(&mut last, 21.0, 7.92, true));
+        assert!(!falling(&mut last, 51.0, 8.10, true));
+        assert!(!falling(&mut last, 81.0, 8.09, false));
     }
 
     #[test]
