@@ -291,7 +291,11 @@
             installCargo = false;
             installRustc = false;
           };
-          ts_ls.enable = true;
+          tsc = {
+            enable = true;
+            # Append to PATH so devshell's package wins
+            packageFallback = true;
+          };
           nixd.enable = true;
           gopls.enable = true;
           elixirls.enable = true;
