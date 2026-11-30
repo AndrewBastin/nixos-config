@@ -121,6 +121,21 @@ fn supplies() -> (Option<String>, Vec<String>) {
     pick_supplies(all)
 }
 
+/// Which (type, online) adapters are plugged in. A Mains supply, where there is one, says
+/// whether any is: UCSI's USB supplies can stay online, partner and all, after unplugging.
+fn plugged(adapters: &[(String, bool)]) -> Vec<bool> {
+    let mains: Vec<bool> = adapters.iter().filter(|a| a.0 == "Mains").map(|a| a.1).collect();
+    let unplugged = !mains.is_empty() && !mains.contains(&true);
+    adapters.iter().map(|a| a.1 && !unplugged).collect()
+}
+
+/// Whether the machine is on its adapter (see `plugged`), read from sysfs.
+pub fn on_adapter() -> bool {
+    let (_, adapters) = supplies();
+    let at = |name: &str, f: &str| std::path::Path::new(SUPPLIES).join(name).join(f);
+    plugged(&adapters.iter().map(|a| (sysfs(&at(a, "type")), sysfs_num(&at(a, "online")) == 1)).collect::<Vec<_>>()).contains(&true)
+}
+
 /// The battery's watts from (seconds, µWh) readings of its energy, oldest first: None until
 /// they span 10 s (energy moves in 10 mWh steps, 3.6 W over 10 s).
 fn energy_rate(readings: &std::collections::VecDeque<(f32, u64)>) -> Option<f32> {
@@ -131,7 +146,8 @@ fn energy_rate(readings: &std::collections::VecDeque<(f32, u64)>) -> Option<f32>
 /// The flow now. Adapters' voltage and current are read only while they're plugged in.
 fn read_flow(battery: &str, adapters: &[String], rate: Option<f32>) -> Flow {
     let at = |name: &str, f: &str| std::path::Path::new(SUPPLIES).join(name).join(f);
-    let adapters: Vec<(bool, u64, u64)> = adapters.iter().map(|a| match sysfs_num(&at(a, "online")) == 1 {
+    let online = plugged(&adapters.iter().map(|a| (sysfs(&at(a, "type")), sysfs_num(&at(a, "online")) == 1)).collect::<Vec<_>>());
+    let adapters: Vec<(bool, u64, u64)> = adapters.iter().zip(online).map(|(a, online)| match online {
         // UCSI leaves 5 V × 3 A after a PD contract at a higher voltage: no reading, so estimated.
         true if sysfs_num(&at(a, "voltage_now")) == 5_000_000 && sysfs_num(&at(a, "voltage_max")) > 5_000_000 => (true, 0, 0),
         true => (true, sysfs_num(&at(a, "voltage_now")), sysfs_num(&at(a, "current_now"))),
@@ -776,6 +792,15 @@ mod tests {
         let e = |v: &[(f32, u64)]| energy_rate(&v.iter().copied().collect());
         assert_eq!(e(&[(0.0, 8_050_000), (5.0, 8_020_000)]), None);
         assert!((e(&[(0.0, 8_050_000), (20.0, 7_920_000)]).unwrap() + 23.4).abs() < 0.01);
+    }
+
+    #[test] fn mains_decides_plugged() {
+        let a = |v: &[(&str, bool)]| plugged(&v.iter().map(|(t, o)| (t.to_string(), *o)).collect::<Vec<_>>());
+        // UCSI still online after unplugging, Mains offline: unplugged.
+        assert_eq!(a(&[("Mains", false), ("USB", true)]), [false, false]);
+        assert_eq!(a(&[("Mains", true), ("USB", true)]), [true, true]);
+        // No Mains supply: the USB ones say.
+        assert_eq!(a(&[("USB", true), ("USB", false)]), [true, false]);
     }
 
     #[test] fn flow_ac_unknown_current() {

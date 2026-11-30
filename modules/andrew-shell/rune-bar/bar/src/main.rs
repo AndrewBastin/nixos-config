@@ -389,8 +389,7 @@ pub fn battery_glyph(percent: u32) -> &'static str {
 
 fn battery(s: &Bar, d: &Data) -> El {
     let Some(b) = &d.battery else { return el().key("battery") };
-    // Battery-alert while the adapter can't keep up.
-    let glyph = if b.deficit { "\u{f0083}" } else { battery_glyph(b.percent) };
+    let glyph = battery_glyph(b.percent);
     let status = match (&b.time, b.charging) {
         (Some(t), true) => format!("Charging - {t} until full"),
         (None, true) => "Charging".into(),
@@ -398,8 +397,11 @@ fn battery(s: &Bar, d: &Data) -> El {
         (None, false) => String::new(),
     };
     let status = if b.deficit { format!("{status}\nDischarging on the adapter: it supplies less than the system draws") } else { status };
-    // Yellow while the adapter can't keep up.
-    let icon = if b.deficit { icon_text_in(glyph, c("#e5c07b")) } else { icon_text(glyph) };
+    // While the adapter can't keep up: the level and a "!" beside it, both yellow.
+    let icon = if b.deficit {
+        let warn = c("#e5c07b");
+        row().key("icons").gap(1.5).items_center().child(icon_text_in(glyph, warn).key("level")).child(icon_text_in("!", warn).key("warn"))
+    } else { icon_text(glyph) };
     let mut e = slot("battery", icon).on_press(power::toggle_panel);
     if !s.power_open { e = e.help(format!("{}% {status}", b.percent).trim().to_owned()); }
     if let Some(p) = power::panel(s, d) { e = e.child(p); }

@@ -439,9 +439,8 @@ async fn watch_battery() -> zbus::Result<()> {
     loop {
         let reply = conn.call_method(Some("org.freedesktop.UPower"), DISPLAY_DEVICE, Some("org.freedesktop.DBus.Properties"), "GetAll", &("org.freedesktop.UPower.Device",)).await?;
         let mut p: HashMap<String, zbus::OwnedVariant> = reply.body().deserialize()?;
-        // ponytail: OnBattery is read on the DisplayDevice's signals, which plugging in sends (its rate changes).
-        let on_battery = conn.call_method(Some("org.freedesktop.UPower"), "/org/freedesktop/UPower", Some("org.freedesktop.DBus.Properties"), "Get", &("org.freedesktop.UPower", "OnBattery")).await
-            .ok().and_then(|m| m.body().deserialize::<zbus::OwnedVariant>().ok()).and_then(|v| bool::try_from(v).ok()).unwrap_or(true);
+        // Not UPower's OnBattery: it trusts USB-C supplies UCSI leaves online after unplugging.
+        let on_battery = !crate::power::on_adapter();
         let mut get = |k: &str| p.remove(k);
         let b = battery_of(
             get("IsPresent").and_then(|v| bool::try_from(v).ok()).unwrap_or(false),
