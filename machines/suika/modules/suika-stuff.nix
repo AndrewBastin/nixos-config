@@ -68,5 +68,18 @@
     };
 
     users.users.andrew.linger = true;
+
+    # k3s cluster for some internal deployments
+    services.k3s = {
+      enable = true;
+      extraFlags = [
+        "--disable traefik"
+        "--write-kubeconfig-mode 0640"
+        "--write-kubeconfig-group wheel"
+      ];
+    };
+    # Pods reach the k3s API and CoreDNS over the node bridge; nothing new is
+    # opened to the outside.
+    networking.firewall.trustedInterfaces = [ "cni0" ];
   };
 }
