@@ -1,5 +1,25 @@
 {
   "nodes": {
+    "app-manager": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796203449,
+        "narHash": "sha256-cfg7XNMCPb0SkoeNtqNBxkISTPOwbV6kcxvsah5GMnM=",
+        "owner": "kem-a",
+        "repo": "AppManager",
+        "rev": "9e3e858bdb42426dfb8f4e2cbe7c93fabada1a32",
+        "type": "github"
+      },
+      "original": {
+        "owner": "kem-a",
+        "repo": "AppManager",
+        "type": "github"
+      }
+    },
     "bdwgc": {
       "flake": false,
       "locked": {

@@ -1,5 +1,5 @@
 {
-  home = { pkgs, pkgs-unstable, ... }: {
+  home = { pkgs, pkgs-unstable, inputs, ... }: {
     home.packages = with pkgs; [
       nh
       firefox
@@ -22,6 +22,7 @@
       pkgs-unstable.obsidian
       pkgs-unstable.vlc
       pkgs-unstable.signal-desktop
+      inputs.app-manager.packages.${pkgs.stdenv.system}.default
     ];
   };
 
@@ -45,6 +46,12 @@
     programs.virt-manager.enable = true;
     
     programs.steam.enable = true;
+
+    # Run AppImages directly (./Foo.AppImage) via appimage-run's binfmt handler.
+    programs.appimage = {
+      enable = true;
+      binfmt = true;
+    };
 
     # Allow OpenVPN Plugins
     networking.networkmanager.plugins = with pkgs; [
