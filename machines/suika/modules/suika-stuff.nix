@@ -19,7 +19,7 @@
       # bump fails eval until someone checks whether it is still needed
       # (upstream fixed it?) and still correct, then updates this string.
       package = inputs.paseo.packages.${pkgs.stdenv.hostPlatform.system}.default.overrideAttrs (old:
-        lib.throwIfNot (old.version == "0.17.5") ''
+        lib.throwIfNot (old.version == "0.18.2") ''
           Paseo is now ${old.version}; review the preBuild in
           machines/suika/modules/suika-stuff.nix (drop it if fixed upstream),
           then bump the pinned version there.
