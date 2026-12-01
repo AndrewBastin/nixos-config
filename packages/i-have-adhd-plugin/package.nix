@@ -7,13 +7,13 @@
 
 stdenvNoCC.mkDerivation {
   pname = "i-have-adhd-plugin";
-  version = "0.4.1-unstable-2026-11-29";
+  version = "0.4.1-unstable-2026-11-30";
 
   src = fetchFromGitHub {
     owner = "ayghri";
     repo = "i-have-adhd";
-    rev = "bc3cc3caab7f4c296ac1fc8ad6b36797bee03825";
-    hash = "sha256-TdIH2Iyo74hIc9Jv/B43jXILXbOgAoaCLDsZc9lQiW8=";
+    rev = "e2b7b78789e132c286d11f104dcb2bb7038bd403";
+    hash = "sha256-QOwm7x2HvTONWOifL4iwMtJku5zNnj1F1x5WDxbsQWU=";
   };
 
   dontBuild = true;
