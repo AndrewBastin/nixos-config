@@ -75,9 +75,12 @@
       extraFlags = [
         "--disable traefik"
         "--write-kubeconfig-mode 0640"
-        "--write-kubeconfig-group wheel"
+        "--write-kubeconfig-group k3s"
       ];
     };
+    # Who may read the kubeconfig: andrew and the GitHub Actions runner (github-runner.nix), not all of wheel.
+    users.groups.k3s = { };
+    users.users.andrew.extraGroups = [ "k3s" ];
     # Pods reach the k3s API and CoreDNS over the node bridge; nothing new is
     # opened to the outside.
     networking.firewall.trustedInterfaces = [ "cni0" ];

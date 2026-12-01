@@ -245,6 +245,7 @@ in
       ../modules/tailscale
       ../modules/syncthing
       ./suika/modules/suika-stuff.nix
+      ./suika/modules/github-runner.nix
     ];
 
     nixos = {
