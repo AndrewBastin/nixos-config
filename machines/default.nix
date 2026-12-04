@@ -93,7 +93,7 @@ in
 
       dev-essentials.emacs = true;
 
-      # alt-Y opens Emacs (mirrors fern's "$mod, Y, exec, emacs" Hyprland bind).
+      # alt-Y opens Emacs (mirrors fern's SUPER + Y Hyprland bind).
       # `emacs-gui` opens the Emacs.app bundle via `open` so macOS treats it as a
       # real foreground GUI app (Dock icon, keyboard focus, aerospace-managed);
       # launching the raw binary directly does none of that. See apps/emacs.
@@ -129,7 +129,7 @@ in
         vm-mode = true;
 
         monitorRules = [
-          ", preferred, auto, 2.0"
+          { output = ""; mode = "preferred"; position = "auto"; scale = 2.0; }
         ];
         wallpaper = ./fern/wallpaper.jpg;
       };
@@ -173,16 +173,16 @@ in
         monitorRules = [
           # Docked layout, left to right: S2725QS, U2724DE, built in (vertically centered)
           # S2725QS - 4K @ 1.5 scale = 2560x1440 logical
-          "desc:Dell Inc. DELL S2725QS DRDT364, 3840x2160@60, 0x0, 1.5"
+          { output = "desc:Dell Inc. DELL S2725QS DRDT364"; mode = "3840x2160@60"; position = "0x0"; scale = 1.5; }
 
           # Dell Monitor on office desk
-          "desc:Dell Inc. DELL U2724DE 3SBQ6P3, 2560x1440@120, 2560x0, 1"
+          { output = "desc:Dell Inc. DELL U2724DE 3SBQ6P3"; mode = "2560x1440@120"; position = "2560x0"; scale = 1; }
 
           # Apple Studio Display - 5K @ 2 scale = 2560x1440 logical, left of built in
-          "desc:Apple Computer Inc StudioDisplay 0x1C52D25C, 5120x2880@60, 2560x0, 2"
+          { output = "desc:Apple Computer Inc StudioDisplay 0x1C52D25C"; mode = "5120x2880@60"; position = "2560x0"; scale = 2; }
 
           # Built in monitor - 1.6 scale = 1600x1000 logical
-          "eDP-1, preferred, 5120x220, 1.6"
+          { output = "eDP-1"; mode = "preferred"; position = "5120x220"; scale = 1.6; }
         ];
         
         wallpaper = ./fern/wallpaper.jpg;
@@ -191,7 +191,7 @@ in
         experimentalNewBar = true;
 
         extraKeybinds = [
-          "$mod, Y, exec, emacs"
+          ''hl.bind("SUPER + Y", hl.dsp.exec_cmd("emacs"))''
         ];
       };
 

@@ -25,5 +25,6 @@ in
   # Hyprland assigns portal shortcuts their keys itself, so Hex binds them there under the
   # bare name (`portal_shortcut_id` with `desktop_assigns`), e.g. `dictation`.
   hyprBind = base: trigger:
-    "${lib.concatMapStringsSep " " hyprName (mods trigger)}, ${key trigger}, global, anomaly.hex:${base}";
+    let keys = lib.concatStringsSep " + " (map hyprName (mods trigger) ++ [ (key trigger) ]);
+    in ''hl.bind("${keys}", hl.dsp.global("anomaly.hex:${base}"))'';
 }

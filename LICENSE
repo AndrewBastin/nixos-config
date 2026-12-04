@@ -36,3 +36,11 @@ retain their upstream licenses:
       branch). Licensed under the GNU Affero General Public License,
       version 3 only (AGPL-3.0-only). See
       modules/andrew-shell/librepods/source/LICENSE for the full text.
+
+  packages/rofi-pass-wayland/src/
+      Vendored from https://github.com/carnager/rofi-pass (archived
+      upstream; commit 37c4c862deb133a85b7d72989acfdbd2ef16b8ad).
+      Licensed under the GNU General Public License, version 3
+      (GPL-3.0). See packages/rofi-pass-wayland/src/LICENSE for the
+      full text. Exception: src/keepass2import.py carries its own
+      header licensing it under GPL-2.0-or-later.

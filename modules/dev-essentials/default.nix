@@ -136,7 +136,7 @@
       my_nvim = import ../../apps/nvim.nix {
         pkgs = pkgs-unstable;
 
-        nixvim = inputs.nixvim.legacyPackages."${pkgs.stdenv.system}";
+        nixvim = inputs.nixvim.legacyPackages."${pkgs.stdenv.hostPlatform.system}";
       };
 
       my_emacs = import ../../apps/emacs {
@@ -146,7 +146,7 @@
         };
       };
 
-      llm-agents = inputs.llm-agents.packages."${pkgs.stdenv.system}";
+      llm-agents = inputs.llm-agents.packages."${pkgs.stdenv.hostPlatform.system}";
 
       # AI tool skills: combine built-in skill packages with any additional ones from config
       builtinSkills = let
@@ -268,7 +268,7 @@
     in
       {
         assertions = [{
-          assertion = !((universalConfig.dev-essentials.jsd or false) && pkgs.stdenv.isDarwin);
+          assertion = !((universalConfig.dev-essentials.jsd or false) && pkgs.stdenv.hostPlatform.isDarwin);
           message = "dev-essentials.jsd is Linux-only (apps/jsd needs Chromium from nixpkgs)";
         }];
 

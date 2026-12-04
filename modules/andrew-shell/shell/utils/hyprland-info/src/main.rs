@@ -279,6 +279,31 @@ fn get_icon_name(app_identifier: &str, alternative_app_identifier: &str) -> Opti
 
 
 
+#[derive(serde::Deserialize)]
+struct Monitor {
+    id: i128,
+    name: String,
+    #[serde(rename = "activeWorkspace")]
+    active_workspace: ActiveWorkspace,
+}
+
+#[derive(serde::Deserialize)]
+struct ActiveWorkspace {
+    id: i32,
+}
+
+/// `j/monitors` straight from Hyprland's socket. The hyprland crate's `Monitors::get` fails
+/// on Hyprland 0.57+, whose `specialWorkspace` has no `id` while none is open.
+fn monitors() -> Result<Vec<Monitor>, Box<dyn std::error::Error>> {
+    use std::io::{Read, Write};
+    let sock = format!("{}/hypr/{}/.socket.sock", env::var("XDG_RUNTIME_DIR")?, env::var("HYPRLAND_INSTANCE_SIGNATURE")?);
+    let mut stream = std::os::unix::net::UnixStream::connect(sock)?;
+    stream.write_all(b"j/monitors")?;
+    let mut out = String::new();
+    stream.read_to_string(&mut out)?;
+    Ok(serde_json::from_str(&out)?)
+}
+
 fn get_workspace_state(cache: &IconCache, urgent: &UrgentAddrs) -> WorkspaceState {
     let workspaces = match hyprland::data::Workspaces::get() {
         Ok(ws) => ws,
@@ -296,7 +321,7 @@ fn get_workspace_state(cache: &IconCache, urgent: &UrgentAddrs) -> WorkspaceStat
         },
     };
 
-    let monitors = match hyprland::data::Monitors::get() {
+    let monitors = match monitors() {
         Ok(ms) => ms,
         Err(_) => return WorkspaceState {
             monitors: HashMap::new(),

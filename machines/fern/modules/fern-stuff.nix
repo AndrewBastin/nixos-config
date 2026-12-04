@@ -22,7 +22,7 @@
       pkgs-unstable.obsidian
       pkgs-unstable.vlc
       pkgs-unstable.signal-desktop
-      inputs.app-manager.packages.${pkgs.stdenv.system}.default
+      inputs.app-manager.packages.${pkgs.stdenv.hostPlatform.system}.default
     ];
   };
 

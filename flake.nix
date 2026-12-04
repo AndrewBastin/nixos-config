@@ -2,19 +2,19 @@
   description = "Andrew's NixOS config flake";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
-    nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
+    nixpkgs.url = "https://channels.nixos.org/nixos-26.11/nixexprs.tar.zst";
+    nixpkgs-unstable.url = "https://channels.nixos.org/nixos-unstable/nixexprs.tar.zst";
     nixos-hardware.url = "github:NixOS/nixos-hardware/master";
 
     flake-utils.url = "github:numtide/flake-utils";
 
     nix-darwin = {
-      url = "github:nix-darwin/nix-darwin/nix-darwin-26.05";
+      url = "github:nix-darwin/nix-darwin/nix-darwin-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
     home-manager = {
-      url = "github:nix-community/home-manager/release-26.05";
+      url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -123,7 +123,7 @@
                 muru = pkgs.callPackage ./apps/muru {
                   pi = inputs.llm-agents.packages.${system}.pi;
                 };
-              } // nixpkgs.lib.optionalAttrs pkgs.stdenv.isLinux {
+              } // nixpkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
                 # Linux only (needs nixpkgs Chromium); also installed via dev-essentials.jsd.
                 jsd = pkgs.callPackage ./apps/jsd {};
               };

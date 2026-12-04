@@ -6,12 +6,12 @@ in
 assert k.hexSetting "ALT+space" == "option+space";
 assert k.hexSetting "CTRL+ALT+v" == "control+option+v";
 assert k.hexSetting "LOGO+SHIFT+d" == "shift+command+d";
-assert k.hyprBind "dictation" "ALT+space" == "ALT, space, global, anomaly.hex:dictation";
-assert k.hyprBind "paste-last" "CTRL+ALT+v" == "CTRL ALT, v, global, anomaly.hex:paste-last";
-assert k.hyprBind "dictation" "LOGO+space" == "SUPER, space, global, anomaly.hex:dictation";
+assert k.hyprBind "dictation" "ALT+space" == ''hl.bind("ALT + space", hl.dsp.global("anomaly.hex:dictation"))'';
+assert k.hyprBind "paste-last" "CTRL+ALT+v" == ''hl.bind("CTRL + ALT + v", hl.dsp.global("anomaly.hex:paste-last"))'';
+assert k.hyprBind "dictation" "LOGO+space" == ''hl.bind("SUPER + space", hl.dsp.global("anomaly.hex:dictation"))'';
 # Modifiers in Hex's order, a single-character key lowercase, F-keys uppercase.
-assert k.hyprBind "paste-last" "ALT+CTRL+v" == "CTRL ALT, v, global, anomaly.hex:paste-last";
-assert k.hyprBind "dictation" "LOGO+SHIFT+f23" == "SHIFT SUPER, F23, global, anomaly.hex:dictation";
-assert k.hyprBind "dictation" "CTRL+V" == "CTRL, v, global, anomaly.hex:dictation";
+assert k.hyprBind "paste-last" "ALT+CTRL+v" == ''hl.bind("CTRL + ALT + v", hl.dsp.global("anomaly.hex:paste-last"))'';
+assert k.hyprBind "dictation" "LOGO+SHIFT+f23" == ''hl.bind("SHIFT + SUPER + F23", hl.dsp.global("anomaly.hex:dictation"))'';
+assert k.hyprBind "dictation" "CTRL+V" == ''hl.bind("CTRL + v", hl.dsp.global("anomaly.hex:dictation"))'';
 assert !(builtins.tryEval (k.hexSetting "SUPER+space")).success;
 true

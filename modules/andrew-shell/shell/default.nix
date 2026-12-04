@@ -39,8 +39,9 @@ in
     calendar-status
   ] ++ lib.optional newBar andrew-bar;
 
-  wayland.windowManager.hyprland.settings = {
-    exec-once = (if newBar then [
+  wayland.windowManager.hyprland.extraConfig = let
+    toLua = lib.generators.toLua { };
+    startup = (if newBar then [
       # The bar, and the notification daemon.
       (lib.getExe andrew-bar)
     ] else [
@@ -51,5 +52,8 @@ in
       # and Quickshell's Network status icon. Read `config/blocks/Network.qml`
       "${lib.getExe pkgs.networkmanagerapplet} --indicator"
     );
-  };
+  in ''
+    hl.on("hyprland.start", function()
+    ${lib.concatMapStrings (cmd: "  hl.exec_cmd(${toLua cmd})\n") startup}end)
+  '';
 }

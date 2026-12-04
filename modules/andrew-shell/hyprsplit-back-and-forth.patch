@@ -1,0 +1,19 @@
+Fix hyprsplit focus treating workspace_back_and_forth as always on
+
+hl.get_config("binds.workspace_back_and_forth") returns a number (0 when off,
+also for `= false`), and 0 is truthy in Lua, so pressing the key of the
+workspace you're on jumps to the previous one.
+
+Upstream: https://github.com/shezdy/hyprsplit/issues/93
+
+--- a/init.lua
++++ b/init.lua
+@@ -220,7 +220,7 @@
+ 
+             -- check for workspace_back_and_forth
+             if
+-                hl.get_config("binds.workspace_back_and_forth")
++                (hl.get_config("binds.workspace_back_and_forth") or 0) ~= 0
+                 and active_monitor
+                 and active_monitor.active_workspace
+             then

@@ -707,6 +707,8 @@ pub fn check_monitors() {
     let assigned = || { let mut m: Vec<String> = BAR_MONITORS.lock().unwrap().iter().flatten().cloned().collect(); m.sort(); m };
     // Before the pool exists there is nothing to reassign.
     if BAR_MONITORS.lock().unwrap().is_empty() { return; }
+    // Hyprland always has a monitor: none means hyprland-info failed, not that all went away.
+    if current().is_empty() { return; }
     if current() == assigned() || PENDING.swap(true, std::sync::atomic::Ordering::SeqCst) { return; }
     std::thread::spawn(move || {
         // Let a dock's outputs all arrive, and winit see them, before reassigning.
