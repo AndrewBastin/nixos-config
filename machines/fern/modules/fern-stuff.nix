@@ -1,6 +1,10 @@
 {
   home = { pkgs, pkgs-unstable, inputs, ... }: {
-    home.packages = with pkgs; [
+    home.packages = let
+      app-manager = inputs.app-manager.packages.${pkgs.stdenv.hostPlatform.system};
+      llm-agents = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system};
+    in
+      with pkgs; [
       nh
       firefox
       pkgs-unstable.thunderbird
@@ -22,7 +26,8 @@
       pkgs-unstable.obsidian
       pkgs-unstable.vlc
       pkgs-unstable.signal-desktop
-      inputs.app-manager.packages.${pkgs.stdenv.hostPlatform.system}.default
+      app-manager.default
+      llm-agents.grok-bot
     ];
   };
 
