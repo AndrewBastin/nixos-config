@@ -56,7 +56,6 @@
     in {
       home.packages = with pkgs-unstable; [
         numi
-        hidden-bar
       ];
 
       # Write registry.json to ~/.config/nix/
@@ -73,6 +72,12 @@
     imports = [
       inputs.nix-index-database.darwinModules.default
       inputs.determinate.darwinModules.default
+    ];
+
+    # System-level so it lands as a real copy in /Applications/Nix Apps:
+    # macOS 27 only lets Hidden Bar hide icons when it runs from /Applications.
+    environment.systemPackages = [
+      (pkgs-unstable.callPackage ../../packages/hidden-bar/package.nix {})
     ];
 
     # Disable nix-darwin's nix management if using Determinate Nix
