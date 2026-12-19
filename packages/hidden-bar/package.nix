@@ -8,11 +8,11 @@
 
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "hidden-bar";
-  version = "1.13.4";
+  version = "1.14.0";
 
   src = fetchurl {
     url = "https://github.com/consolelabs/hidden/releases/download/v${finalAttrs.version}/Hidden-Bar-v${finalAttrs.version}-macos.zip";
-    hash = "sha256-OurL6s3MUrYJXaYITRx/fE3y4MbQlCH/PrvAtHF8fQk=";
+    hash = "sha256-rrdgVU06qFsRm53zaSTckQ+huEmONKl71pp9IMrjFXI=";
   };
 
   sourceRoot = ".";

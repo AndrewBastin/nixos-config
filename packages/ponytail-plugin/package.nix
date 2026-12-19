@@ -7,7 +7,7 @@
 
 stdenvNoCC.mkDerivation {
   pname = "ponytail-plugin";
-  version = "5.3.3";
+  version = "5.4.0";
 
   src = fetchFromGitHub {
     owner = "DietrichGebert";

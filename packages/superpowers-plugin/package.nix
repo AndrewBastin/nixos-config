@@ -7,13 +7,13 @@
 
 stdenvNoCC.mkDerivation {
   pname = "superpowers-plugin";
-  version = "7.0.2-unstable-2026-11-03";
+  version = "7.1.0-unstable-2026-12-12";
 
   src = fetchFromGitHub {
     owner = "obra";
     repo = "superpowers";
-    rev = "22f0b463e7a5e579904dd6211a520321035526f7";
-    hash = "sha256-rP5YsyGuPd9YSW/Fj3aukrq1bLuV+nwwQMK4JaZQgkI=";
+    rev = "522986dabe61efd8bee711a6ffe30df679cf6195";
+    hash = "sha256-uAzQlxQtuWLyT1XQqm/NOSzkT5TXpQgWLH+tUWMiXSM=";
   };
 
   dontBuild = true;

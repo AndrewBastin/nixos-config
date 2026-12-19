@@ -7,13 +7,13 @@
 
 stdenvNoCC.mkDerivation {
   pname = "yazi-catppuccin-mocha";
-  version = "0-unstable-2026-11-09";
+  version = "0-unstable-2026-12-16";
 
   src = fetchFromGitHub {
     owner = "yazi-rs";
     repo = "flavors";
-    rev = "38c08d8eb9ea0d28c8c911a249a08f27ba2151ac";
-    hash = "sha256-lITDt1QvL54u6gbJiGixPyP6lk72f3rkiNPDrUg6G8I=";
+    rev = "4c8d7064eabd6b991218845c90e8cdd6b0092c85";
+    hash = "sha256-RmFlZbveaR0Z1lBRtj6k2u/zH5M1yGnyyDXw/MRziI0=";
   };
 
   dontBuild = true;
